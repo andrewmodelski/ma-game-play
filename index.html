@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M&amp;A Game</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ground: #eef1f4; --surface: #ffffff; --ink: #15202b; --muted: #566473; --rule: #d3dae1; --rule-strong: #15202b;
+  --ours: #2a62c9; --theirs: #b8661a; --synergy: #1b8a63; --comp: #a3afbb; --offer: #15202b;
+  --gain: #14724f; --loss: #b3322b; --tint: #f5f7f9; --on-accent: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0e141b; --surface: #161d26; --ink: #e8edf2; --muted: #9aa8b6; --rule: #2c3743; --rule-strong: #7f8e9d;
+    --ours: #5b8def; --theirs: #cf7c2c; --synergy: #2aa57a; --comp: #5c6a78; --offer: #e8edf2;
+    --gain: #46c195; --loss: #f0837b; --tint: #1c2530; --on-accent: #0e141b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+h3 { font-size: 14px; font-weight: 700; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.gain { color: var(--gain); } .loss { color: var(--loss); }
+.top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; padding: 14px 28px; background: var(--surface); border-bottom: 2px solid var(--rule-strong); }
+.top .right { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 22px 24px; min-width: 0; }
+.panel > h2 + p { margin-top: 4px; max-width: 80ch; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: right; padding: 7px 0 7px 16px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+thead th { font-size: 13px; font-weight: 600; color: var(--muted); vertical-align: bottom; border-bottom-color: var(--rule-strong); }
+tbody th { font-weight: 500; }
+tr.total th, tr.total td { font-weight: 700; border-bottom-color: var(--rule-strong); }
+button, .button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 5px; border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
+button:hover, .button:hover { background: var(--tint); }
+button.primary, .button.primary { background: var(--ours); border-color: var(--ours); color: var(--on-accent); }
+button.primary:hover, .button.primary:hover { filter: brightness(1.08); }
+button.link { border: 0; padding: 0; background: none; color: var(--muted); text-decoration: underline; font-weight: 500; font-size: 13px; }
+input, textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--comp); border-radius: 5px; padding: 8px 10px; width: 100%; font-variant-numeric: tabular-nums; }
+input[type=range], input[type=radio] { width: auto; padding: 0; accent-color: var(--ours); }
+:focus-visible { outline: 2px solid var(--ours); outline-offset: 2px; }
+details summary { cursor: pointer; font-weight: 600; }
+.note { max-width: 1400px; margin: -20px auto 0; padding: 0 28px 32px; font-size: 13px; color: var(--muted); }
+[hidden] { display: none !important; }
+@media (max-width: 640px) { .top { padding: 12px 16px; } .panel { padding: 18px 16px; } }
+</style>
+<style>
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; max-width: 1400px; margin: 0 auto; padding: 20px 28px 48px; align-items: start; }
+.main { display: grid; gap: 20px; min-width: 0; }
+#debrief { grid-column: 1 / -1; }
+.deal { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; margin-top: 18px; }
+.facts dt { font-size: 13px; color: var(--muted); } .facts dd { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.facts dd small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+dl { margin: 0; }
+/* value chart */
+.field { margin-top: 18px; }
+.frow { display: grid; grid-template-columns: 210px minmax(0, 1fr); align-items: center; }
+.frow .lab { padding: 6px 14px 6px 0; line-height: 1.3; font-size: 14px; } .frow .lab span { display: block; font-size: 13px; color: var(--muted); }
+.track { position: relative; align-self: stretch; min-height: 44px; border-left: 1px solid var(--rule); }
+.grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--rule); }
+.bar { position: absolute; top: 50%; height: 14px; margin-top: -7px; border-radius: 4px; min-width: 4px; }
+.bar.point { width: 10px !important; height: 10px; margin: -5px 0 0 -5px; border-radius: 0; transform: rotate(45deg); }
+.mark { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid; margin-left: -1px; }
+.mark.r { border-color: var(--theirs); border-left-style: dashed; } .mark.v { border-color: var(--ours); }
+.axis .track { min-height: 24px; border: 0; } .axis i { position: absolute; font-style: normal; font-size: 12px; color: var(--muted); transform: translateX(-50%); top: 4px; }
+.fhead { border-top: 1px solid var(--rule); margin-top: 12px; padding: 12px 0 4px; } .fhead:first-child { margin-top: 0; }
+.arrow { position: absolute; top: 50%; height: 2px; margin-top: -1px; background: var(--ink); }
+.arrow::before { content: ''; position: absolute; top: -6px; height: 14px; border-left: 2px solid var(--ink); }
+.arrow::after { content: ''; position: absolute; top: -4px; border: 5px solid transparent; }
+.arrow.up::before { left: 0; } .arrow.up::after { right: 0; border-left-color: var(--ink); border-right-width: 0; }
+.arrow.down::before { right: 0; } .arrow.down::after { left: 0; border-right-color: var(--ink); border-left-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 12px; font-size: 14px; } .legend i { display: inline-block; height: 14px; border-left: 2px solid; margin-right: 8px; vertical-align: -2px; }
+.legend .r i { border-color: var(--theirs); border-left-style: dashed; } .legend .v i { border-color: var(--ours); }
+/* talks */
+.log { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; }
+.log .you { font-weight: 600; } .log .them { margin-top: 4px; padding: 10px 14px; background: var(--tint); border-radius: 5px; }
+form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--rule); display: grid; gap: 14px; }
+.modes { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; } .modes label { display: flex; gap: 10px; align-items: baseline; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .two.single { grid-template-columns: 1fr; }
+.fieldlab { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+#mix { width: 100%; }
+.err { color: var(--loss); font-weight: 600; font-size: 14px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.implied th, .implied td { padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+.how { margin: 14px 0 0; padding-left: 20px; } .how li { margin: 4px 0; max-width: 72ch; }
+#working th, #working td { padding-left: 12px; } #working th:first-child { padding-left: 0; } #working thead th { white-space: normal; }
+/* running totals */
+.tally { background: var(--surface); border-bottom: 1px solid var(--rule); padding: 12px 28px 14px; }
+.tally dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 28px; max-width: 1344px; margin: 0 auto; }
+.tally dt { font-size: 13px; color: var(--muted); } .tally dd { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.01em; line-height: 1.35; }
+.tally dd.sub { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.meter { height: 8px; margin-top: 6px !important; border-radius: 4px; background: var(--rule); overflow: hidden; } .meter b { display: block; height: 100%; background: var(--synergy); }
+/* debrief */
+.ratings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px 40px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--rule); }
+.grade { font-size: 24px; font-weight: 700; letter-spacing: -.01em; line-height: 1.35; }
+.window { margin-top: 16px; } .wtrack { position: relative; height: 26px; border-bottom: 1px solid var(--rule); }
+.wkey { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 8px; } .wkey i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+.wkey .dia { width: 9px; height: 9px; border-radius: 0; background: var(--offer); transform: rotate(45deg); vertical-align: 0; }
+.score { font-size: 48px; line-height: 1.1; font-weight: 700; letter-spacing: -.03em; margin: 6px 0; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px 40px; margin-top: 22px; }
+.split h3 { margin-bottom: 4px; }
+.debrief-actions { margin-top: 22px; }
+.derive { margin-top: 26px; } .derive p { max-width: 80ch; margin: 2px 0 4px; } .derive thead th, .steps th, .steps td { white-space: normal; }
+@media (max-width: 1040px) { .layout { grid-template-columns: minmax(0, 1fr); } .deal { position: static; max-height: none; } }
+@media (max-width: 640px) { .layout { padding: 14px 12px 40px; } .frow { grid-template-columns: 128px minmax(0, 1fr); } .score { font-size: 38px; } #comps td { white-space: normal; } .tally { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 id="title">M&amp;A Game</h1>
+  <span id="noGames" class="muted">No finished games yet</span>
+  <button class="link" id="resetTally" type="button">Reset tally</button>
+</header>
+<section class="tally" id="tally" aria-label="Running totals"></section>
+<main class="layout">
+  <section class="panel" id="debrief" hidden aria-live="polite"></section>
+  <div class="main">
+    <section class="panel" id="target"></section>
+    <section class="panel" id="field"></section>
+    <section class="panel" id="comps"></section>
+    <section class="panel" id="working"></section>
+    <section class="panel" id="acquirer"></section>
+  </div>
+  <section class="panel deal" id="deal">
+    <h2 id="dealTitle"></h2>
+    <p class="muted small" id="dealIntro"></p>
+    <ol class="log" id="log" aria-live="polite"></ol>
+    <form id="form" novalidate>
+      <fieldset class="modes"><legend class="fieldlab">Type of offer</legend>
+        <label><input type="radio" name="mode" value="range" checked><span>Proposal: a price range, to get feedback</span></label>
+        <label><input type="radio" name="mode" value="binding"><span>Binding offer: one price. If it is accepted, the deal closes.</span></label>
+      </fieldset>
+      <div class="two" id="prices">
+        <div><label class="fieldlab" for="low" id="lowLab">Low end ($M)</label><input id="low" inputmode="decimal" autocomplete="off"></div>
+        <div id="highBox"><label class="fieldlab" for="high">High end ($M)</label><input id="high" inputmode="decimal" autocomplete="off"></div>
+      </div>
+      <div><label class="fieldlab" for="mix" id="mixLab"></label><input id="mix" type="range" min="0" max="100" step="5" value="0"></div>
+      <div class="implied" id="implied"></div>
+      <p class="err" id="err" role="alert" hidden></p>
+      <div class="actions"><button class="primary" id="send">Send proposal</button><button type="button" id="walk">Walk away</button></div>
+    </form>
+  </section>
+</main>
+<footer class="note">This is a hypothetical game. It is not affiliated with or endorsed by IBM or any other company. The target companies, past deals and buyers are fictional, and the acquirer’s figures are approximate.</footer>
+<script>
+/* M&A Game engine: shared by game.html (player) and dashboard.html (parameters).
+   All money is in $ millions. No page code in here, so it also runs under Node for testing. */
+(function (root) {
+  'use strict';
+
+  /* ---------- Default parameters (all editable in the dashboard) ---------- */
+  const DEFAULTS = {
+    acquirer: {
+      name: 'IBM', legalName: 'International Business Machines', ticker: 'NYSE: IBM',
+      revenue: 67500, growth: 0.05, ebitdaMargin: 0.27, fcf: 14700,
+      marketCap: 240000, employees: 270000,
+      note: 'Approximate. Revenue and free cash flow are FY2025 as reported; market cap is around October 2026.'
+    },
+    target: {
+      revenue: [100, 900], growth: [0.06, 0.35], ebitdaMargin: [-0.05, 0.32],
+      revPerEmployee: [170, 380], growthHaircut: [0.5, 0.9],
+      marginGrowthLink: 0.5
+    },
+    comps: {
+      dealSize: [200, 10000], ltmMultiple: [2, 12], growth: [0.04, 0.38],
+      ebitdaMargin: [-0.05, 0.35], revPerEmployee: [170, 380],
+      ageMonths: [4, 60], minGapMonths: 12,
+      marginGrowthLink: 0.5, qualityGrowthLink: 0.5, comp2Link: 0.5,
+      weights: { growth: 0.45, margin: 0.1, quality: 0.2, random: 0.25 }
+    },
+    quality: { range: [-0.25, 1.25], targetGap: [-0.2, 0.2] },
+    market: { range: [0.75, 1.3], targetGap: [-0.1, 0.1] },
+    reservation: { position: [0.25, 0.75] },
+    synergy: { multiple: [0.25, 4], spread: [0.15, 0.35] },
+    actual: { standaloneFactor: 0.25, synergyFactor: 0.5 },
+    stock: { discount: [0, 0.2], hintChance: 0.6 },
+    feedback: { tooLowHigh: 0.1, enoughShare: 0.5, blur: 0.5, maxWidth: 0.4 },
+    patience: {
+      wayTooLow: { base: 0.55, decay: 0.45 },
+      tooLow: { base: 0.9, decay: 0.88 },
+      close: { base: 0.96, decay: 0.94 },
+      enough: { base: 0.99, decay: 0.97 },
+      noise: 0.1, bindingFactor: 0.9
+    },
+    rating: {
+      window: { veryHard: 0.1, hard: 0.25, moderate: 0.5 },
+      capture: { excellent: 0.85, strong: 0.65, fair: 0.4 }
+    }
+  };
+
+  const CATS = ['wayTooLow', 'tooLow', 'close', 'enough'];
+  const CAT_LABEL = { wayTooLow: 'Way too low', tooLow: 'Too low', close: 'Close', enough: 'Enough' };
+
+  /* ---------- Random numbers ---------- */
+  function hash(str) {
+    let h = 1779033703 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    h = Math.imul(h ^ (h >>> 16), 2246822507);
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  function makeRng(seed) {
+    let a = hash(String(seed));
+    const next = function () {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return {
+      next: next,
+      u: function (r) { return r[0] + (r[1] - r[0]) * next(); },
+      logU: function (r) { return r[0] * Math.pow(r[1] / r[0], next()); },
+      pick: function (arr) { return arr[Math.floor(next() * arr.length)]; },
+      take: function (arr) { return arr.splice(Math.floor(next() * arr.length), 1)[0]; }
+    };
+  }
+  function newSeed() {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let s = '';
+    for (let i = 0; i < 6; i++) s += abc[Math.floor(Math.random() * abc.length)];
+    return s;
+  }
+  const clamp = function (x, lo, hi) { return Math.min(hi, Math.max(lo, x)); };
+
+  /* Linked draws are made as standard normal scores, then turned into a position from 0 to 1 in a range.
+     That gives each pair the chosen correlation while every value stays evenly spread across its range. */
+  function normal(r) { return Math.sqrt(-2 * Math.log(1 - r.next())) * Math.cos(2 * Math.PI * r.next()); }
+  function linked(z, corr, e) { return corr * z + Math.sqrt(1 - corr * corr) * e; }
+  function position(z) { /* normal cumulative distribution */
+    const t = 1 / (1 + 0.2316419 * Math.abs(z));
+    const p = 0.3989422804 * Math.exp(-z * z / 2) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z > 0 ? 1 - p : p;
+  }
+  /* Drivers of a CompCo's multiple, each as a position from 0 to 1. `first` is CompCo1 when drawing CompCo2.
+     Linking the growth score and the margin's own noise gives CompCo2's growth and margin the same
+     correlation with CompCo1, without disturbing the inverse link between growth and margin. */
+  function drawDrivers(c, r, first) {
+    const zg = first ? linked(first.zg, c.comp2Link, normal(r)) : normal(r);
+    const em = first ? linked(first.em, c.comp2Link, normal(r)) : normal(r);
+    const d = { zg: zg, em: em,
+      growth: position(zg),
+      margin: position(linked(zg, -c.marginGrowthLink, em)),
+      quality: position(linked(zg, c.qualityGrowthLink, normal(r))),
+      random: r.next() };
+    const w = c.weights, total = w.growth + w.margin + w.quality + w.random;
+    d.score = total > 0 ? (w.growth * d.growth + w.margin * d.margin + w.quality * d.quality + w.random * d.random) / total : d.random;
+    return d;
+  }
+
+  /* ---------- Hypothetical companies ---------- */
+  const TARGETS = [
+    ['Halvorsen Data', 'Data pipeline and integration software'],
+    ['Quillgate', 'Identity and access security'],
+    ['Tessaract Cloud', 'Multi-cloud cost and workload management'],
+    ['Orrin Systems', 'IT operations monitoring and automation'],
+    ['Palisade Ledger', 'Compliance and audit software for banks'],
+    ['Brightmoor AI', 'Model governance and AI deployment tools'],
+    ['Corvane', 'Application integration and API management'],
+    ['Lodestar Works', 'Asset management software for utilities']
+  ];
+  const COMPS = ['Stratavue', 'Kelvinbridge', 'Nimbrel', 'Datumfield', 'Arcwell Software', 'Fennimore Tech',
+    'Oxbow Networks', 'Veridane', 'Pinecrest Analytics', 'Sablepoint', 'Lumenar', 'Tidewater Logic'];
+  const BUYERS = ['Granite Peak Partners', 'Meridian Software Group', 'Ashdown Capital', 'Northlake Technologies',
+    'Calloway Industries', 'Redfern Equity', 'Summit & Vale', 'Harcourt Digital'];
+
+  /* ---------- Valuation ---------- */
+  /* Quality index: below 0 = discount to the lower CompCo, 0 to 1 = between them, above 1 = premium to the higher one. */
+  function applyQuality(a, b, q) {
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    if (q < 0) return lo * (1 + q);
+    if (q > 1) return hi * q;
+    return lo + q * (hi - lo);
+  }
+  /* One lens on value. Each CompCo gives an LTM-based and an NTM-based value; the lower pair
+     sets the low end of the range and the higher pair sets the high end. */
+  function valueRange(o) {
+    const per = o.comps.map(function (c, i) {
+      const f = o.factors[i];
+      const ltm = c.ltmMultiple * f * o.ltmRevenue;
+      const ntm = c.ntmMultiple * f * o.ntmRevenue;
+      return { factor: f, ltmAdj: c.ltmMultiple * f, ntmAdj: c.ntmMultiple * f, ltm: ltm, ntm: ntm,
+        low: Math.min(ltm, ntm), high: Math.max(ltm, ntm) };
+    });
+    return { per: per, quality: o.quality,
+      low: applyQuality(per[0].low, per[1].low, o.quality),
+      high: applyQuality(per[0].high, per[1].high, o.quality) };
+  }
+
+  /* ---------- Set up a game ---------- */
+  function newGame(cfg, seed, now) {
+    seed = seed || newSeed();
+    now = now || new Date();
+    const r = makeRng(seed);
+
+    const t = r.pick(TARGETS);
+    const tRev = r.logU(cfg.target.revenue);
+    const within = function (range, pos) { return range[0] + pos * (range[1] - range[0]); };
+    const tz = normal(r); /* growth score; the margin is linked to it inversely, as for the CompCos */
+    const tGrowth = within(cfg.target.growth, position(tz));
+    const tMargin = within(cfg.target.ebitdaMargin, position(linked(tz, -cfg.target.marginGrowthLink, normal(r))));
+    const aGrowth = tGrowth * r.u(cfg.target.growthHaircut);
+    const target = {
+      name: t[0], business: t[1], ltmRevenue: tRev,
+      targetGrowth: tGrowth, targetNtm: tRev * (1 + tGrowth),
+      acqGrowth: aGrowth, acqNtm: tRev * (1 + aGrowth),
+      ebitdaMargin: tMargin,
+      employees: Math.round(tRev * 1000 / r.u(cfg.target.revPerEmployee) / 10) * 10
+    };
+
+    const names = COMPS.slice(), buyers = BUYERS.slice();
+    const span = cfg.comps.ageMonths, gap = Math.min(cfg.comps.minGapMonths, span[1] - span[0]);
+    const age1 = r.u([span[0], span[1] - gap]);
+    const ages = [age1, r.u([age1 + gap, span[1]])];
+    if (r.next() < 0.5) ages.reverse();
+    const first = drawDrivers(cfg.comps, r), drivers = [first, drawDrivers(cfg.comps, r, first)];
+    const comps = ages.map(function (age, i) {
+      const d = drivers[i];
+      const growth = within(cfg.comps.growth, d.growth), mult = within(cfg.comps.ltmMultiple, d.score);
+      const size = r.logU(cfg.comps.dealSize);
+      const rev = size / mult;
+      const when = new Date(now.getFullYear(), now.getMonth() - Math.round(age), 1);
+      return {
+        id: 'CompCo' + (i + 1), name: r.take(names), buyer: r.take(buyers),
+        dealSize: size, year: when.getFullYear(), month: when.getMonth(),
+        ltmRevenue: rev, growth: growth, ntmRevenue: rev * (1 + growth),
+        ltmMultiple: mult, ntmMultiple: mult / (1 + growth),
+        ebitdaMargin: within(cfg.comps.ebitdaMargin, d.margin), quality: d.quality,
+        drivers: { growth: d.growth, margin: d.margin, quality: d.quality, random: d.random, score: d.score },
+        employees: Math.max(10, Math.round(rev * 1000 / r.u(cfg.comps.revPerEmployee) / 10) * 10)
+      };
+    });
+
+    const qr = cfg.quality.range;
+    const acqQuality = r.u(qr);
+    const targetQuality = clamp(acqQuality + r.u(cfg.quality.targetGap), qr[0], qr[1]);
+    const acqMarket = comps.map(function () { return r.u(cfg.market.range); });
+    const targetMarket = acqMarket.map(function (f) { return f * (1 + r.u(cfg.market.targetGap)); });
+
+    const base = { comps: comps, ltmRevenue: tRev };
+    const lens = function (x) { return valueRange(Object.assign({}, base, x)); };
+    const standalone = lens({ ntmRevenue: target.acqNtm, factors: acqMarket, quality: acqQuality });
+    /* What the player can work out with TargetCo's forecast but AcquireCo's own quality and market views. */
+    const onTargetNtm = lens({ ntmRevenue: target.targetNtm, factors: acqMarket, quality: acqQuality });
+    const targetLens = lens({ ntmRevenue: target.targetNtm, factors: targetMarket, quality: targetQuality });
+
+    const pos = r.u(cfg.reservation.position);
+    const reservation = targetLens.low + pos * (targetLens.high - targetLens.low);
+
+    const sm = cfg.synergy.multiple, mid = r.u(sm), spread = r.u(cfg.synergy.spread);
+    const synergy = {
+      lowMultiple: clamp(mid * (1 - spread), sm[0], sm[1]),
+      highMultiple: clamp(mid * (1 + spread), sm[0], sm[1])
+    };
+    synergy.low = synergy.lowMultiple * target.acqNtm;
+    synergy.high = synergy.highMultiple * target.acqNtm;
+
+    const f1 = 1 + r.u([-cfg.actual.standaloneFactor, cfg.actual.standaloneFactor]);
+    const f2 = 1 + r.u([-cfg.actual.synergyFactor, cfg.actual.synergyFactor]);
+    const baseDraw = r.u([standalone.low, standalone.high]);
+    const synDraw = r.u([synergy.low, synergy.high]);
+
+    return {
+      version: 1, seed: seed, cfg: JSON.parse(JSON.stringify(cfg)),
+      acquirer: Object.assign({}, cfg.acquirer), target: target, comps: comps,
+      view: { quality: acqQuality, market: acqMarket, standalone: standalone, onTargetNtm: onTargetNtm, synergy: synergy },
+      hidden: {
+        quality: targetQuality, market: targetMarket, lens: targetLens, reservation: reservation, position: pos,
+        stockDiscount: r.u(cfg.stock.discount),
+        actual: { baseDraw: baseDraw, f1: f1, standalone: baseDraw * f1, synDraw: synDraw, f2: f2, synergy: synDraw * f2,
+          total: baseDraw * f1 + synDraw * f2 }
+      },
+      offers: [], status: 'open', result: null, usedPhrases: []
+    };
+  }
+
+  /* ---------- Judging a proposal ---------- */
+  function effective(game, price, stockPct) { return price * (1 - stockPct * game.hidden.stockDiscount); }
+
+  function classify(game, offer) {
+    const f = game.cfg.feedback, R = game.hidden.reservation;
+    const L = effective(game, offer.low, offer.stockPct), H = effective(game, offer.high, offer.stockPct);
+    if (H < R) return H >= R * (1 - f.tooLowHigh) ? 'tooLow' : 'wayTooLow';
+    const share = H > L ? clamp((H - R) / (H - L), 0, 1) : 1;
+    return share >= f.enoughShare ? 'enough' : 'close';
+  }
+
+  function continueChance(cfg, cat, n, binding) {
+    const p = cfg.patience[cat];
+    return clamp(p.base * Math.pow(p.decay, n - 1) * (binding ? cfg.patience.bindingFactor : 1), 0, 1);
+  }
+
+  /* ---------- What TargetCo says ----------
+     Rules: never say a price is good enough; never say a price fails if it clears.
+     "gray" lines are true of both Close and Enough and are shared between them. */
+  const PHRASES = {
+    wayTooLow: [
+      'The board reviewed your proposal and rejected it unanimously. It is not a basis for discussion.',
+      'This is nowhere near a level we would take to our shareholders. We see nothing here to negotiate.',
+      'We are frankly surprised by this proposal. It fundamentally undervalues the company.',
+      'Our answer is no. A modest improvement would not change that answer.',
+      'We did not need outside advisors to assess this one. The proposal is not workable.'
+    ],
+    tooLow: [
+      'The board discussed your proposal seriously, but it does not get us to a deal.',
+      'We appreciate the work behind this. As it stands, we could not recommend it to shareholders.',
+      'This is a more serious proposal than some we have seen, but we are not there.',
+      'We can see how you arrived at this. We do not agree with where you ended up.'
+    ],
+    close: [
+      'Some directors engaged with this more than others. Much of what you have outlined would be hard for us to support.',
+      'There was a real debate in the boardroom. The lower part of your proposal did not help your case.',
+      'Our advisors are not of one mind on this. The bottom of your range drew the most criticism.',
+      'We are not dismissing this. We would want to understand why the low end of your range is there at all.'
+    ],
+    gray: [
+      'The board had a long discussion and has not reached a view. A range only takes us so far.',
+      'We are not going to negotiate against ourselves, but we are willing to keep talking.',
+      'You have our attention. You should not read that as agreement on price.',
+      'We have heard your proposal and are reserving judgment. Specifics would matter more to us now than another conversation.',
+      'Directors came away with different opinions. We would like to know how firm you are.'
+    ],
+    enough: [
+      'We are prepared to keep our advisors engaged. The board would expect to see something specific before going further.',
+      'We take this proposal seriously. As you would expect, we always believe there is more value here.',
+      'We will not comment on price today. We are open to continuing the discussion.',
+      'The board has asked management to stay in dialogue with you. We make no commitment beyond that.'
+    ]
+  };
+  const DECLINE = {
+    wayTooLow: ['We are ending discussions. Please do not contact our shareholders directly.', 'There will be no further talks. We wish you well.'],
+    tooLow: ['After this many exchanges, the board has decided to remain independent. Discussions are closed.', 'The board has concluded that we will not bridge this gap, and has ended the process.'],
+    close: ['The process has become a distraction for our team. The board has decided to end talks and stay independent.', 'The board has lost confidence that this will come together and has chosen to step away.'],
+    enough: ['The board has decided to stop the process and focus on running the business.', 'Our founders have had a change of heart about selling. We are ending discussions.']
+  };
+
+  DEFAULTS.phrases = PHRASES;
+  DEFAULTS.declines = DECLINE;
+
+  const money = function (m) {
+    const a = Math.abs(m), s = m < 0 ? '\u2212' : '';
+    if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'T';
+    if (a >= 1000) return s + '$' + (a / 1000).toFixed(a >= 1e5 ? 0 : 2) + 'B';
+    return s + '$' + Math.round(a) + 'M';
+  };
+  const mult = function (x) { return x.toFixed(1) + 'x'; };
+
+  /* TargetCo argues from the one benchmark that implies the highest value: the better CompCo, on LTM or NTM
+     revenue (its own forecast). Its market factor counts only when it raises the multiple. */
+  function bestBenchmark(game) {
+    let best = null;
+    game.comps.forEach(function (c, i) {
+      const lift = Math.max(1, game.hidden.market[i]);
+      [['LTM', c.ltmMultiple, game.target.ltmRevenue], ['NTM', c.ntmMultiple, game.target.targetNtm]].forEach(function (b) {
+        const value = b[1] * lift * b[2];
+        if (!best || value > best.value) best = { comp: c, basis: b[0], multiple: b[1], lift: lift, revenue: b[2], value: value };
+      });
+    });
+    return best;
+  }
+
+  /* {ref} = the benchmark, {you} = the offer's implied multiple. "below" lines are used only when the whole
+     offer is under the benchmark. Otherwise TargetCo treats the benchmark as a starting point and does not
+     mention that the offer has reached it. */
+  const BENCH = {
+    tooLowBelow: [
+      'The deal we look to is {ref}. You are at {you}, which is {gap} that.',
+      'Our shareholders will ask about {ref}. At {you}, we have no good answer for them.',
+      'You will know {ref}. Your proposal comes to {you}, {gap} that mark.',
+      'We keep coming back to {ref}. You are offering {you}.'
+    ],
+    openBelow: [
+      'One comparison that keeps coming up is {ref}. Your proposal works out to {you}.',
+      'Our advisors have pointed us to {ref}. They put your proposal at {you}, which is lower.',
+      'For context, the board has been studying {ref}. We calculate your proposal at {you}.',
+      'Several directors raised {ref}, and noted that you are at {you}.'
+    ],
+    deserveMore: [
+      'We look at {ref}, and we believe our company deserves more than that.',
+      'We know about {ref}. We think we are worth more.'
+    ],
+    startingPoint: [
+      'We see {ref} as a starting point, not a ceiling.',
+      'Our advisors have pointed us to {ref}. We do not regard it as an upper limit.',
+      'Several directors raised {ref}, and asked why we should stop there.'
+    ]
+  };
+
+  function benchmarkLine(game, offer, cat, r) {
+    const b = bestBenchmark(game), today = Math.round(b.multiple * b.lift * 2) / 2;
+    let ref = 'the ' + mult(b.multiple) + ' ' + b.basis + ' revenue multiple in the ' + b.comp.name + ' deal';
+    /* Rounded to the nearest half turn so the reply does not give away the exact hidden market factor. */
+    if (b.lift > 1.02) ref += today > b.multiple + 0.05 ? ' (roughly ' + today + 'x in today\u2019s market)' : ' (and markets have risen since)';
+    const lo = mult(offer.low / b.revenue), hi = mult(offer.high / b.revenue);
+    const you = (lo === hi ? hi : lo + ' to ' + hi) + ' ' + (b.basis === 'NTM' ? 'NTM revenue on our own forecast' : 'LTM revenue');
+    const below = offer.high < b.value * 0.97;
+    const pool = below ? (cat === 'tooLow' ? BENCH.tooLowBelow : BENCH.openBelow)
+      : cat === 'tooLow' && game.hidden.reservation > b.value * 1.02 ? BENCH.deserveMore : BENCH.startingPoint;
+    return say(game, pool, r).replace('{ref}', ref).replace('{you}', you).replace('{gap}', offer.high < b.value * 0.8 ? 'well below' : 'below');
+  }
+
+  function stockLine(game, offer, r) {
+    if (offer.stockPct <= 0) return '';
+    const d = game.hidden.stockDiscount, R = game.hidden.reservation, name = game.acquirer.name;
+    /* If the headline price clears but the stock discount sinks it, always say so. */
+    const sunk = offer.high >= R && effective(game, offer.high, offer.stockPct) < R;
+    if (sunk) return 'The mix is a real problem. Our shareholders do not value ' + name + ' stock at face value, and that matters here.';
+    if (r.next() > game.cfg.stock.hintChance) return '';
+    if (d > 0.13) return 'Our shareholders have little appetite for ' + name + ' stock and mark it down heavily.';
+    if (d > 0.06) return 'Several of our shareholders would rather have cash than ' + name + ' stock.';
+    return 'Our shareholders are fairly comfortable holding ' + name + ' stock.';
+  }
+
+  function say(game, pool, r) {
+    let fresh = pool.filter(function (p) { return game.usedPhrases.indexOf(p) < 0; });
+    if (!fresh.length) fresh = pool;
+    const p = r.pick(fresh);
+    game.usedPhrases.push(p);
+    return p;
+  }
+
+  /* ---------- Player moves (each returns nothing and updates the game) ---------- */
+  function checkOffer(game, o) {
+    if (![o.low, o.high].every(function (x) { return isFinite(x) && x > 0; })) return 'Enter a price above zero.';
+    if (o.high < o.low) return 'The high end must be at least as large as the low end.';
+    const w = game.cfg.feedback.maxWidth;
+    if (o.high > o.low * (1 + w) * 1.0001) return 'That range is too wide to be taken seriously. The high end can be at most ' + Math.round(w * 100) + '% above the low end.';
+    return '';
+  }
+
+  function propose(game, o) {
+    if (game.status !== 'open') return;
+    const n = game.offers.length + 1;
+    const r = makeRng(game.seed + '#' + n + '#' + Math.round(o.low) + '#' + Math.round(o.high));
+    const offer = { n: n, low: o.low, high: o.high, stockPct: o.stockPct, binding: !!o.binding };
+    const cat = classify(game, offer);
+    offer.category = cat;
+    game.offers.push(offer);
+
+    if (offer.binding && cat === 'enough') {
+      offer.reply = 'The board has approved the transaction and signed the merger agreement.';
+      offer.accepted = true;
+      return finish(game, 'deal', offer.low);
+    }
+    const parts = [];
+    if (cat === 'wayTooLow') parts.push(say(game, game.cfg.phrases.wayTooLow, r));
+    else {
+      const gray = (cat === 'close' || cat === 'enough') && r.next() < game.cfg.feedback.blur;
+      parts.push(say(game, gray ? game.cfg.phrases.gray : game.cfg.phrases[cat], r), benchmarkLine(game, offer, cat, r));
+    }
+    const s = stockLine(game, offer, r);
+    if (s) parts.push(s);
+
+    const noise = 1 + r.u([-game.cfg.patience.noise, game.cfg.patience.noise]);
+    offer.chance = clamp(continueChance(game.cfg, cat, n, offer.binding) * noise, 0, 1);
+    offer.continued = r.next() < offer.chance;
+    if (!offer.continued) parts.push(r.pick(game.cfg.declines[cat]));
+    offer.reply = parts.join(' ');
+    if (!offer.continued) finish(game, 'declined');
+  }
+  function walkAway(game) { if (game.status === 'open') finish(game, 'walked'); }
+
+  /* ---------- Score ---------- */
+  function finish(game, how, price) {
+    const V = game.hidden.actual.total, R = game.hidden.reservation;
+    game.status = how;
+    game.result = how === 'deal'
+      ? { score: V - price, price: price, available: V - R }
+      : { score: Math.min(0, R - V), price: null, available: V - R };
+  }
+
+  /* ---------- Ratings for a finished game ----------
+     The window runs from the Reservation Price to the actual value. A deal inside it creates value for both sides.
+     Difficulty is the window's size relative to the Reservation Price; the result is the share of it captured. */
+  function difficulty(cfg, V, R) {
+    const w = (cfg.rating || DEFAULTS.rating).window, size = V / R - 1;
+    if (size <= 0) return 'No good deal possible';
+    return size < w.veryHard ? 'Very hard' : size < w.hard ? 'Hard' : size < w.moderate ? 'Moderate' : 'Easy';
+  }
+  const DIFFICULTIES = ['Easy', 'Moderate', 'Hard', 'Very hard', 'No good deal possible'];
+  function assess(game) {
+    const V = game.hidden.actual.total, R = game.hidden.reservation, c = (game.cfg.rating || DEFAULTS.rating).capture;
+    const open = V > R, deal = game.status === 'deal';
+    const out = { window: V - R, windowShare: V / R - 1, difficulty: difficulty(game.cfg, V, R), captured: deal ? V - game.result.price : 0,
+      possible: Math.max(0, V - R), share: null, best: null };
+    if (game.offers.length) out.best = Math.max.apply(null, game.offers.map(function (o) { return effective(game, o.high, o.stockPct); }));
+    if (open) out.share = out.captured / out.possible;
+    if (!deal) out.rating = open ? 'Missed deal' : 'Right call';
+    else if (out.captured < 0) out.rating = 'Overpaid';
+    else out.rating = out.share >= c.excellent ? 'Excellent' : out.share >= c.strong ? 'Strong' : out.share >= c.fair ? 'Fair' : 'Thin';
+    return out;
+  }
+  /* Running totals. Entries saved before the window was recorded can be missing `available`. */
+  function summarize(tally) {
+    const s = { games: tally.length, score: 0, gained: 0, overpaid: 0, missed: 0, rightCall: 0, captured: 0, possible: 0, skipped: 0 };
+    tally.forEach(function (e) {
+      const deal = e.how === 'deal', known = typeof e.available === 'number';
+      s.score += e.score;
+      if (deal) s[e.score >= 0 ? 'gained' : 'overpaid']++; else s[e.score < 0 ? 'missed' : 'rightCall']++;
+      if (deal && !known) { s.skipped++; return; }
+      s.possible += Math.max(0, known ? e.available : -e.score);
+      if (deal) s.captured += e.score;
+    });
+    return s;
+  }
+
+  /* ---------- Settings storage ---------- */
+  function merge(base, over) {
+    if (Array.isArray(base) && typeof base[0] === 'string') {
+      const lines = Array.isArray(over) ? over.filter(function (x) { return typeof x === 'string' && x.trim(); }) : [];
+      return lines.length ? lines : base.slice();
+    }
+    if (Array.isArray(base)) return Array.isArray(over) && over.length === base.length && over.every(function (x) { return typeof x === 'number' && isFinite(x); }) ? over.slice() : base.slice();
+    if (base && typeof base === 'object') {
+      const out = {};
+      Object.keys(base).forEach(function (k) { out[k] = merge(base[k], over && typeof over === 'object' ? over[k] : undefined); });
+      return out;
+    }
+    return typeof over === typeof base && (typeof over !== 'number' || isFinite(over)) ? over : base;
+  }
+  const KEYS = { cfg: 'maGame.settings', game: 'maGame.current', tally: 'maGame.tally' };
+  function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+  function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; } }
+
+  const api = {
+    DEFAULTS: DEFAULTS, CATS: CATS, CAT_LABEL: CAT_LABEL, KEYS: KEYS, PHRASES: PHRASES,
+    newGame: newGame, newSeed: newSeed, propose: propose, walkAway: walkAway, checkOffer: checkOffer,
+    assess: assess, difficulty: difficulty, DIFFICULTIES: DIFFICULTIES, summarize: summarize, classify: classify, continueChance: continueChance, effective: effective, valueRange: valueRange, applyQuality: applyQuality,
+    bestBenchmark: bestBenchmark, money: money, mult: mult, merge: merge, load: load, save: save,
+    settings: function () { return merge(DEFAULTS, load(KEYS.cfg)); }
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.MA = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+(function () {
+  'use strict';
+  const $ = function (id) { return document.getElementById(id); };
+  const money = MA.money, x = MA.mult;
+  const pct = function (v, d) { const s = (Math.abs(v) * 100).toFixed(d === undefined ? 0 : d); return (v < 0 && Number(s) ? '\u2212' : '') + s + '%'; };
+  const signed = function (v) { return (v > 0 ? '+' : '') + money(v); };
+  const range = function (a, b) { const p = money(a), q = money(b); return p === q ? p : p + ' to ' + q; };
+  const esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  const num = function (n) { return Math.round(n).toLocaleString('en-US'); };
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  let game, tally = MA.load(MA.KEYS.tally);
+  if (!Array.isArray(tally)) tally = [];
+  tally = tally.filter(function (e) { return e && isFinite(e.score); });
+
+  /* Settings can arrive in the link from the dashboard, for browsers that keep each local file's storage apart. */
+  let fresh = false;
+  const m = location.hash.match(/settings=([^&]+)/);
+  if (m) {
+    try { MA.save(MA.KEYS.cfg, MA.merge(MA.DEFAULTS, JSON.parse(decodeURIComponent(m[1])))); fresh = true; } catch (e) { /* keep saved settings */ }
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* not allowed for some local files */ }
+  }
+  const saved = MA.load(MA.KEYS.game);
+
+  function start() {
+    game = MA.newGame(MA.settings());
+    MA.save(MA.KEYS.game, game);
+    $('form').reset(); $('err').hidden = true;
+    render(); window.scrollTo(0, 0);
+  }
+  function commit() {
+    if (game.status !== 'open' && !game.tallied) {
+      game.tallied = true;
+      tally.push({ seed: game.seed, target: game.target.name, how: game.status, score: game.result.score, available: game.result.available });
+      MA.save(MA.KEYS.tally, tally);
+    }
+    MA.save(MA.KEYS.game, game);
+    render();
+    if (game.status !== 'open') window.scrollTo(0, 0);
+    else { const l = $('log').lastElementChild; if (l) l.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  /* ---------- Rendering ---------- */
+  function fact(k, v, sub) { return '<div><dt>' + k + '</dt><dd>' + v + (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>'; }
+
+  function render() {
+    const g = game, t = g.target, A = esc(g.acquirer.name), v = g.view;
+    document.title = g.acquirer.name + ' and ' + t.name + ' | M&A Game';
+    $('title').textContent = g.acquirer.name + ' to acquire ' + t.name + '?';
+    renderTally();
+    $('resetTally').hidden = !tally.length;
+
+    $('target').innerHTML = '<h2>' + esc(t.name) + '</h2><p class="muted">' + esc(t.business) + '. Privately held.</p><dl class="facts">' +
+      fact('LTM revenue', money(t.ltmRevenue)) +
+      fact('NTM revenue, ' + A + ' estimate', money(t.acqNtm), pct(t.acqGrowth, 1) + ' growth') +
+      fact('NTM revenue, ' + esc(t.name) + ' estimate', money(t.targetNtm), pct(t.targetGrowth, 1) + ' growth') +
+      fact('EBITDA margin', pct(t.ebitdaMargin, 1)) + fact('Employees', num(t.employees)) + '</dl>';
+
+    renderField(A);
+    renderComps();
+    renderWorking(A);
+
+    const a = g.acquirer;
+    $('acquirer').innerHTML = '<h2>About ' + A + '</h2><p class="muted">' + esc(a.legalName) + ' (' + esc(a.ticker) + '). For reference only.</p><dl class="facts">' +
+      fact('Revenue', money(a.revenue), pct(a.growth, 1) + ' expected growth') + fact('EBITDA margin', pct(a.ebitdaMargin, 0)) +
+      fact('Free cash flow', money(a.fcf)) + fact('Market cap', money(a.marketCap)) + fact('Employees', num(a.employees)) + '</dl>' +
+      (a.note ? '<p class="muted small" style="margin-top:14px">' + esc(a.note) + '</p>' : '');
+
+    $('dealTitle').textContent = 'Talks with ' + t.name;
+    $('dealIntro').textContent = g.offers.length ? '' : 'You are advising ' + g.acquirer.name + '. Close below what ' + t.name + ' is worth to you, or walk away. ' +
+      'The board may end talks after any proposal, sooner if your price is far off. ' + 'Missing a deal that was worth doing counts against you.';
+    $('log').innerHTML = g.offers.map(function (o) {
+      return '<li><div class="you">' + o.n + '. ' + (o.binding ? 'Binding offer: ' : 'Proposal: ') + range(o.low, o.high) + ', ' + mixText(o.stockPct) + '</div><div class="them">' + esc(o.reply) + '</div></li>';
+    }).join('');
+    $('form').hidden = g.status !== 'open';
+    renderDebrief(A);
+    renderForm();
+  }
+  function renderTally() {
+    const s = MA.summarize(tally), box = $('tally');
+    box.hidden = !s.games; $('noGames').hidden = !!s.games;
+    if (!s.games) return;
+    const closed = s.gained + s.overpaid, none = s.missed + s.rightCall;
+    const stat = function (k, v, sub, cls) { return '<div><dt>' + k + '</dt><dd' + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</dd><dd class="sub">' + sub + '</dd></div>'; };
+    const share = s.possible > 0 ? s.captured / s.possible : null;
+    box.innerHTML = '<dl>' +
+      stat('Running score', signed(s.score), s.games + (s.games === 1 ? ' game' : ' games') + ' played', s.score < 0 ? 'loss' : 'gain') +
+      stat('Deals closed', closed, s.gained + ' created value, ' + s.overpaid + ' overpaid') +
+      stat('No deal', none, s.missed + ' missed, ' + s.rightCall + (s.rightCall === 1 ? ' right call' : ' right calls')) +
+      stat('Value captured', money(s.captured) + ' of ' + money(s.possible), 'Closed deals vs. the most possible' + (s.skipped ? '. Leaves out ' + s.skipped + ' earlier ' + (s.skipped === 1 ? 'deal' : 'deals') : '')) +
+      '<div class="cap"><dt>Share captured</dt><dd>' + (share === null ? '\u2013' : pct(share)) + '</dd><dd class="meter" aria-hidden="true"><b style="width:' + (Math.min(1, Math.max(0, share || 0)) * 100).toFixed(1) + '%"></b></dd></div></dl>';
+  }
+  function mixText(s) {
+    return s <= 0 ? 'all cash' : s >= 1 ? 'all stock' : pct(1 - s) + ' cash, ' + pct(s) + ' stock';
+  }
+
+  function renderField(A) {
+    const g = game, v = g.view, over = g.status !== 'open';
+    const rows = [], T = esc(g.target.name), t = g.target, mid = function (r) { return (r.low + r.high) / 2; };
+    /* Raw deal multiples on AcquireCo's forecast, before any market or quality adjustment. */
+    const raw0 = g.comps.map(function (c) {
+      const a = c.ltmMultiple * t.ltmRevenue, b = c.ntmMultiple * t.acqNtm;
+      return { low: Math.min(a, b), high: Math.max(a, b) };
+    });
+    /* Bridge between midpoints: average precedent, then market, then quality. The steps add up exactly. */
+    const start0 = (mid(raw0[0]) + mid(raw0[1])) / 2, afterMarket = (mid(v.standalone.per[0]) + mid(v.standalone.per[1])) / 2;
+    const ours = mid(v.standalone), theirs = mid(v.onTargetNtm);
+    const change = function (a, b) { return signed(b - a) + ' (' + (b >= a ? '+' : '') + pct(b / a - 1, 1) + ')'; };
+    rows.push({ head: 'Unadjusted precedent-implied values', note: 'Each deal\u2019s own multiples applied to ' + T + '\u2019s revenue, on ' + A + '\u2019s forecast' });
+    g.comps.forEach(function (c, i) { rows.push({ lab: esc(c.name) + ' multiples', a: raw0[i].low, b: raw0[i].high, c: 'comp' }); });
+    rows.push({ head: 'Market- and quality-adjusted target values', note: 'How ' + A + '\u2019s view of each factor moves the midpoint, before synergies' });
+    rows.push({ lab: 'Average of the two precedents', a: start0, b: start0, c: 'comp' });
+    rows.push({ lab: 'Market factors, ' + g.view.market.map(function (f) { return f.toFixed(2); }).join(' and '), a: start0, b: afterMarket, step: true });
+    rows.push({ lab: 'Quality index, ' + v.quality.toFixed(2).replace('-', '\u2212'), a: afterMarket, b: ours, step: true });
+    rows.push({ lab: '<strong>Target value, ' + A + ' forecast</strong>', a: v.standalone.low, b: v.standalone.high, c: 'ours' });
+    rows.push({ lab: '<strong>Target value, ' + T + ' forecast</strong>', a: v.onTargetNtm.low, b: v.onTargetNtm.high, c: 'theirs', extra: signed(theirs - ours) + ' from its higher forecast' });
+    rows.push({ head: 'Target value with synergies', note: 'On ' + A + '\u2019s forecast' });
+    rows.push({ lab: 'Target value plus synergies', a: v.standalone.low + v.synergy.low, b: v.standalone.high + v.synergy.high, c: 'synergy' });
+    if (g.offers.length) rows.push({ head: 'Your offers' });
+    g.offers.forEach(function (o) { rows.push({ lab: (o.binding ? 'Binding offer ' : 'Proposal ') + o.n, a: o.low, b: o.high, c: 'offer' }); });
+    const pts = []; rows.forEach(function (r) { if (!r.head) pts.push(r.a, r.b); });
+    if (over) pts.push(g.hidden.reservation, g.hidden.actual.total);
+    let lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
+    const pad = (hi - lo) * 0.06 || hi * 0.1; lo = Math.max(0, lo - pad); hi += pad;
+    const raw = (hi - lo) / 5, p10 = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(function (k) { return k * p10; }).filter(function (s) { return s >= raw; })[0];
+    const ticks = []; for (let k = Math.ceil(lo / step) * step; k <= hi; k += step) ticks.push(k);
+    const at = function (n) { return ((n - lo) / (hi - lo) * 100).toFixed(2) + '%'; };
+    const grid = ticks.map(function (k) { return '<b class="grid" style="left:' + at(k) + '"></b>'; }).join('');
+    const marks = over ? '<b class="mark r" style="left:' + at(g.hidden.reservation) + '"></b><b class="mark v" style="left:' + at(g.hidden.actual.total) + '"></b>' : '';
+    $('field').innerHTML = '<h2>What it could be worth</h2><p class="muted">From past deals to a value for ' + T + ', one step at a time. Your offers appear at the bottom as you make them.</p>' +
+      (over ? '<div class="legend"><span class="r"><i></i>Reservation Price ' + money(g.hidden.reservation) + '</span><span class="v"><i></i>Actual value to ' + A + ' ' + money(g.hidden.actual.total) + '</span></div>' : '') +
+      '<div class="field">' + rows.map(function (r) {
+        if (r.head) return '<div class="fhead"><h3>' + r.head + '</h3>' + (r.note ? '<p class="muted small">' + r.note + '</p>' : '') + '</div>';
+        if (r.step) {
+          const x0 = Math.min(r.a, r.b), up = r.b >= r.a, text = change(r.a, r.b);
+          return '<div class="frow" title="' + text + '"><div class="lab">' + r.lab + '<span>' + text + '</span></div><div class="track">' + grid + marks +
+            '<b class="arrow ' + (up ? 'up' : 'down') + '" style="left:' + at(x0) + ';width:' + (Math.abs(r.b - r.a) / (hi - lo) * 100).toFixed(2) + '%"></b></div></div>';
+        }
+        const point = r.a === r.b;
+        return '<div class="frow" title="' + range(r.a, r.b) + '"><div class="lab">' + r.lab + '<span>' + range(r.a, r.b) + '</span>' + (r.extra ? '<span>' + r.extra + '</span>' : '') + '</div><div class="track">' + grid + marks +
+          '<b class="bar' + (point ? ' point' : '') + '" style="background:var(--' + r.c + ');left:' + at(r.a) + ';width:' + ((r.b - r.a) / (hi - lo) * 100).toFixed(2) + '%"></b></div></div>';
+      }).join('') + '<div class="frow axis"><div></div><div class="track">' + ticks.map(function (k) { return '<i style="left:' + at(k) + '">' + axisMoney(k, step) + '</i>'; }).join('') + '</div></div></div>';
+  }
+  function axisMoney(k, step) { return k >= 1000 || step >= 1000 ? '$' + +(k / 1000).toFixed(2) + 'B' : '$' + Math.round(k) + 'M'; }
+
+  function renderComps() {
+    const c = game.comps;
+    const row = function (lab, f) { return '<tr><th scope="row">' + lab + '</th><td>' + f(c[0]) + '</td><td>' + f(c[1]) + '</td></tr>'; };
+    $('comps').innerHTML = '<h2>Comparable deals</h2><div class="scroll"><table><thead><tr><th></th><th scope="col">CompCo1: ' + esc(c[0].name) + '</th><th scope="col">CompCo2: ' + esc(c[1].name) + '</th></tr></thead><tbody>' +
+      row('Acquired by', function (k) { return esc(k.buyer); }) +
+      row('Deal date', function (k) { return MONTHS[k.month] + ' ' + k.year; }) +
+      row('Deal size', function (k) { return money(k.dealSize); }) +
+      row('LTM revenue', function (k) { return money(k.ltmRevenue); }) +
+      row('NTM revenue', function (k) { return money(k.ntmRevenue) + ' (' + pct(k.growth, 1) + ' growth)'; }) +
+      row('EBITDA margin', function (k) { return pct(k.ebitdaMargin, 1); }) +
+      row('Employees', function (k) { return num(k.employees); }) +
+      row('Deal value / LTM revenue', function (k) { return '<strong>' + x(k.ltmMultiple) + '</strong>'; }) +
+      row('Deal value / NTM revenue', function (k) { return '<strong>' + x(k.ntmMultiple) + '</strong>'; }) + '</tbody></table></div>';
+  }
+
+  function qualityText(q, comps) {
+    const s = game.view.standalone.per, hi = s[0].high >= s[1].high ? 0 : 1;
+    if (q < 0) return 'below both comparable deals, a ' + pct(-q) + ' discount to the lower one';
+    if (q > 1) return 'above both comparable deals, a ' + pct(q - 1) + ' premium to the higher one';
+    return pct(q) + ' of the way from the lower comparable value to the higher one';
+  }
+
+  function renderWorking(A) {
+    const g = game, t = g.target, v = g.view, T = esc(t.name);
+    let rows = '', n = 0;
+    g.comps.forEach(function (c, i) {
+      ['LTM', 'NTM'].forEach(function (b) {
+        const p = b === 'LTM' ? 'ltm' : 'ntm', s = v.standalone.per[i], o = v.onTargetNtm.per[i];
+        n++;
+        rows += '<tr><th scope="row">' + n + '. ' + esc(c.name) + ', ' + b + '</th><td>' + x(c[p + 'Multiple']) + '</td><td>' + s.factor.toFixed(2) + '</td><td>' + x(s[p + 'Adj']) + '</td><td>' +
+          money(b === 'LTM' ? t.ltmRevenue : t.acqNtm) + '</td><td>' + money(s[p]) + '</td><td>' + money(b === 'LTM' ? t.ltmRevenue : t.targetNtm) + '</td><td>' + money(o[p]) + '</td></tr>';
+      });
+    });
+    const sum = function (lab, f, cls) { return '<tr class="' + (cls || '') + '"><th scope="row">' + lab + '</th><td colspan="5">' + f(v.standalone) + '</td><td colspan="2">' + f(v.onTargetNtm) + '</td></tr>'; };
+    g.comps.forEach(function (c, i) { rows += sum(esc(c.name) + ' low to high', function (r) { return range(r.per[i].low, r.per[i].high); }); });
+    rows += sum('Target value, standalone', function (r) { return range(r.low, r.high); }, 'total');
+    rows += '<tr><th scope="row">Synergies, ' + x(v.synergy.lowMultiple) + ' to ' + x(v.synergy.highMultiple) + ' ' + A + ' NTM revenue</th><td colspan="5">' + range(v.synergy.low, v.synergy.high) + '</td><td colspan="2"></td></tr>';
+    rows += '<tr class="total"><th scope="row">Target value plus synergies</th><td colspan="5">' + range(v.standalone.low + v.synergy.low, v.standalone.high + v.synergy.high) + '</td><td colspan="2"></td></tr>';
+    const f = g.cfg.actual;
+    $('working').innerHTML = '<h2>How the estimates are built</h2><p class="muted">' + A + ' rates ' + T + ' at a quality index of <strong>' + v.quality.toFixed(2).replace('-', '\u2212') + '</strong>: ' + qualityText(v.quality) + '.</p>' +
+      '<div class="scroll" style="margin-top:14px"><table><thead><tr><th>Benchmark</th><th>Deal multiple</th><th>Market factor</th><th>Adjusted multiple</th><th>Revenue, ' + A + '</th><th>Value</th><th>Revenue, ' + T + '</th><th>Value</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<ul class="how small"><li>The market factor moves each old multiple to today. Above 1.00 means the market has risen since that deal.</li>' +
+      '<li>Each comparable gives an LTM value and an NTM value. The lower of the two feeds the low end and the higher feeds the high end. The quality index then places ' + T + ' relative to the two deals.</li>' +
+      '<li>Both ranges use ' + A + '\u2019s quality and market views. ' + T + ' has its own views of both, which you cannot see.</li>' +
+      '<li>What you actually get can miss these estimates: standalone value by up to ' + pct(f.standaloneFactor) + ' either way, and synergies by up to ' + pct(f.synergyFactor) + '.</li></ul>';
+  }
+
+  /* ---------- Offer form ---------- */
+  const val = function (id) { const s = $(id).value.replace(/[$,\s]/g, ''); return s === '' ? NaN : Number(s); };
+  const binding = function () { return document.querySelector('input[name=mode]:checked').value === 'binding'; };
+  function readOffer() { const b = binding(), low = val('low'); return { low: low, high: b ? low : val('high'), stockPct: $('mix').value / 100, binding: b }; }
+  function renderForm() {
+    const b = binding(), o = readOffer(), t = game.target;
+    $('highBox').hidden = b; $('prices').className = b ? 'two single' : 'two';
+    $('lowLab').textContent = b ? 'Price ($M)' : 'Low end ($M)';
+    $('send').textContent = b ? 'Submit binding offer' : 'Send proposal';
+    $('mixLab').textContent = 'Payment: ' + mixText(o.stockPct);
+    $('mix').setAttribute('aria-valuetext', mixText(o.stockPct));
+    const cell = function (p, r) { return isFinite(p) && p > 0 ? x(p / r) : '\u2013'; };
+    const row = function (lab, r) { return '<tr><th scope="row">' + lab + '</th><td>' + cell(o.low, r) + '</td>' + (b ? '' : '<td>' + cell(o.high, r) + '</td>') + '</tr>'; };
+    $('implied').innerHTML = '<table><thead><tr><th>Implied multiple</th>' + (b ? '<th>Price</th>' : '<th>Low</th><th>High</th>') + '</tr></thead><tbody>' +
+      row('LTM revenue', t.ltmRevenue) + row('NTM, ' + esc(game.acquirer.name) + ' estimate', t.acqNtm) + row('NTM, ' + esc(t.name) + ' estimate', t.targetNtm) + '</tbody></table>';
+  }
+  $('form').addEventListener('input', function () { $('err').hidden = true; renderForm(); });
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    const o = readOffer(), bad = MA.checkOffer(game, o);
+    if (bad) { $('err').textContent = bad; $('err').hidden = false; return; }
+    MA.propose(game, o); commit();
+  });
+  $('walk').addEventListener('click', function () { MA.walkAway(game); commit(); });
+  $('resetTally').addEventListener('click', function () { tally = []; MA.save(MA.KEYS.tally, tally); render(); });
+
+  /* ---------- Debrief ---------- */
+  function ratings(A, T) {
+    const g = game, r = MA.assess(g), R = g.hidden.reservation, V = g.hidden.actual.total, deal = g.status === 'deal';
+    const diff = r.window > 0
+      ? 'The window for a good deal ran from ' + money(R) + ' to ' + money(V) + '. That is ' + money(r.window) + ', or ' + pct(r.windowShare) + ' of the Reservation Price.'
+      : T + ' wanted at least ' + money(R) + ' but was worth only ' + money(V) + ' to ' + A + ', so there was no window. The best move was to walk away.';
+    let how;
+    if (deal && r.window <= 0) how = 'No price would have worked for both sides, so any deal here lost money.';
+    else if (deal && r.captured < 0) how = 'You paid ' + money(-r.captured) + ' above the top of the window, so ' + A + ' lost money on the deal.';
+    else if (deal) how = 'You captured ' + pct(r.share) + ' of the window, or ' + money(r.captured) + ' of ' + money(r.possible) + '. ' + (r.share >= 0.5 ? 'You closed nearer the lowest price ' + T + ' would accept.' : 'You closed nearer the most ' + T + ' was worth to ' + A + '.');
+    else if (r.window <= 0) how = 'You avoided a deal that would have lost at least ' + money(-r.window) + '.';
+    else if (r.best === null) how = 'You captured none of the ' + money(r.possible) + ' available. You never made an offer.';
+    else if (r.best >= R) how = 'You captured none of the ' + money(r.possible) + ' available. Your best offer reached into the window, but you did not close at a binding price.';
+    else how = 'You captured none of the ' + money(r.possible) + ' available. Your best offer was worth ' + money(r.best) + ' to ' + T + ', ' + pct(1 - r.best / R, 1) + ' below its Reservation Price.';
+    const point = deal ? g.result.price : r.best;
+    let bar = '';
+    if (r.window > 0) {
+      const lo0 = Math.min(R, point === null ? R : point), hi0 = Math.max(V, point === null ? V : point), pad = (hi0 - lo0) * 0.04, lo = lo0 - pad, w = hi0 - lo0 + 2 * pad;
+      const at = function (n) { return ((n - lo) / w * 100).toFixed(2) + '%'; };
+      bar = '<div class="window"><div class="wtrack"><b class="bar" style="background:var(--synergy);left:' + at(R) + ';width:' + ((V - R) / w * 100).toFixed(2) + '%"></b>' +
+        (point === null ? '' : '<b class="bar point" style="background:var(--offer);left:' + at(point) + '"></b>') + '</div><div class="wkey small"><span><i style="background:var(--synergy)"></i>Window, ' + range(R, V) + '</span>' +
+        (point === null ? '' : '<span><i class="dia"></i>' + (deal ? 'Price paid, ' : 'Best offer, as valued by ' + T + ', ') + money(point) + '</span>') + '</div></div>';
+    }
+    const good = ['Excellent', 'Strong', 'Fair', 'Thin', 'Right call'].indexOf(r.rating) >= 0;
+    return '<div class="ratings"><div><h3>How hard was this one?</h3><p class="grade">' + r.difficulty + '</p><p>' + diff + '</p></div>' +
+      '<div><h3>How well did you land it?</h3><p class="grade ' + (good ? 'gain' : 'loss') + '">' + r.rating + '</p><p>' + how + '</p></div></div>' + bar;
+  }
+
+  /* Rebuilds TargetCo's Reservation Price from its hidden quality index and market factors. */
+  function derivation(A, T) {
+    const g = game, h = g.hidden, L = h.lens, q = h.quality, t = g.target;
+    const q2 = function (n) { return n.toFixed(2).replace('-', '\u2212'); };
+    const m1 = function (v) { return '$' + num(v) + 'M'; }; /* whole millions, so each step can be checked by hand */
+    let rows = '', n = 0;
+    g.comps.forEach(function (c, i) {
+      ['ltm', 'ntm'].forEach(function (k) {
+        n++;
+        rows += '<tr><th scope="row">' + n + '. ' + esc(c.name) + ', ' + k.toUpperCase() + '</th><td>' + x(c[k + 'Multiple']) + '</td><td>' + g.view.market[i].toFixed(2) + '</td><td><strong>' + h.market[i].toFixed(2) + '</strong></td><td>' +
+          x(L.per[i][k + 'Adj']) + '</td><td>' + m1(k === 'ltm' ? t.ltmRevenue : t.targetNtm) + '</td><td>' + m1(L.per[i][k]) + '</td></tr>';
+      });
+    });
+    const math = function (a, b) {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      if (q < 0) return m1(lo) + ' \u00d7 (1 \u2212 ' + (-q).toFixed(2) + ')';
+      if (q > 1) return m1(hi) + ' \u00d7 ' + q.toFixed(2);
+      return m1(lo) + ' + ' + q.toFixed(2) + ' \u00d7 (' + m1(hi) + ' \u2212 ' + m1(lo) + ')';
+    };
+    const place = q < 0 ? 'a ' + pct(-q) + ' discount to the lower comparable value' : q > 1 ? 'a ' + pct(q - 1) + ' premium to the higher comparable value' : pct(q) + ' of the way from the lower comparable value to the higher one';
+    const p = L.per, step = function (lab, how, v, cls) { return '<tr class="' + (cls || '') + '"><th scope="row">' + lab + '</th><td>' + how + '</td><td>' + v + '</td></tr>'; };
+    return '<div class="derive"><h3>How ' + T + ' set its Reservation Price</h3>' +
+      '<p class="muted">First, ' + T + ' adjusted each deal multiple with its own market factors and applied them to its own revenue forecast.</p>' +
+      '<div class="scroll"><table><thead><tr><th>Benchmark</th><th>Deal multiple</th><th>Market factor, ' + A + '</th><th>Market factor, ' + T + '</th><th>Adjusted multiple</th><th>Revenue, ' + T + '</th><th>Value</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="muted" style="margin-top:16px">Then it applied its own quality index of <strong>' + q2(q) + '</strong>, compared with ' + A + '\u2019s ' + q2(g.view.quality) + '. That puts it at ' + place + '.</p>' +
+      '<div class="scroll"><table class="steps"><thead><tr><th>Step</th><th>Calculation</th><th>Result</th></tr></thead><tbody>' +
+      step('Low end, from each deal\u2019s lower value', math(p[0].low, p[1].low), m1(L.low)) +
+      step('High end, from each deal\u2019s higher value', math(p[0].high, p[1].high), m1(L.high)) +
+      step('Reservation Price, ' + pct(h.position) + ' of the way up that range (drawn at random)', m1(L.low) + ' + ' + h.position.toFixed(2) + ' \u00d7 (' + m1(L.high) + ' \u2212 ' + m1(L.low) + ')', m1(h.reservation), 'total') +
+      '</tbody></table></div></div>';
+  }
+  function renderDebrief(A) {
+    const g = game, box = $('debrief');
+    box.hidden = g.status === 'open';
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const h = g.hidden, a = h.actual, r = g.result, T = esc(g.target.name), R = h.reservation, V = a.total;
+    let head, text;
+    if (g.status === 'deal') {
+      const last = g.offers[g.offers.length - 1], least = R / (1 - last.stockPct * h.stockDiscount);
+      head = 'Deal closed at ' + money(r.price);
+      text = r.score >= 0 ? T + ' was worth ' + money(V) + ' to ' + A + ', so you created ' + money(r.score) + ' of value.' : T + ' was worth only ' + money(V) + ' to ' + A + ', so you overpaid by ' + money(-r.score) + '.';
+      const extra = r.price - least;
+      text += extra < 1 ? ' You paid almost exactly the least the board would have accepted.' : ' With the same mix, the board would have accepted ' + money(least) + ', ' + money(extra) + ' less.';
+    } else {
+      head = g.status === 'walked' ? 'You walked away' : T + ' ended talks';
+      text = V > R ? 'An all-cash deal could have closed at ' + money(R) + ' and was worth ' + money(V) + ' to ' + A + '. The difference is value you gave up.'
+        : T + ' would not sell below ' + money(R) + ' and was worth only ' + money(V) + ' to ' + A + '. Not doing this deal was the right outcome.';
+    }
+    const row = function (lab, p, q) { return '<tr><th scope="row">' + lab + '</th><td>' + p + '</td><td>' + q + '</td></tr>'; };
+    const one = function (lab, p, cls) { return '<tr class="' + (cls || '') + '"><th scope="row">' + lab + '</th><td>' + p + '</td></tr>'; };
+    const q2 = function (n) { return n.toFixed(2).replace('-', '\u2212'); };
+    box.innerHTML = '<h2>' + head + '</h2><p class="score ' + (r.score < 0 ? 'loss' : 'gain') + '">' + signed(r.score) + '</p><p style="max-width:75ch">' + text + '</p>' + ratings(A, T) +
+      '<div class="split"><div><h3>What you got, and what it cost</h3><table><tbody>' +
+      one('Standalone value: ' + money(a.baseDraw) + ' \u00d7 ' + a.f1.toFixed(2), money(a.standalone)) +
+      one('Synergies: ' + money(a.synDraw) + ' \u00d7 ' + a.f2.toFixed(2), money(a.synergy)) +
+      one('Actual value to ' + A, money(V), 'total') +
+      one(g.status === 'deal' ? 'Price paid' : 'Reservation Price', money(g.status === 'deal' ? r.price : R)) +
+      one('Score', signed(r.score), 'total') + '</tbody></table></div>' +
+      '<div><h3>How each side saw it</h3><div class="scroll"><table><thead><tr><th></th><th>' + A + '</th><th>' + T + '</th></tr></thead><tbody>' +
+      row('Quality index', q2(g.view.quality), q2(h.quality)) +
+      g.comps.map(function (c, i) { return row('Market factor, ' + esc(c.name), g.view.market[i].toFixed(2), h.market[i].toFixed(2)); }).join('') +
+      row('NTM revenue', money(g.target.acqNtm), money(g.target.targetNtm)) +
+      row('Standalone range', range(g.view.standalone.low, g.view.standalone.high), range(h.lens.low, h.lens.high)) +
+      row('Reservation Price', '', money(R)) +
+      row('Discount applied to ' + A + ' stock', '', pct(h.stockDiscount, 1)) + '</tbody></table></div></div></div>' +
+      (g.offers.length ? '<div style="margin-top:22px"><h3>What the board really thought</h3><div class="scroll"><table><thead><tr><th>Offer</th><th>Price</th><th>Stock</th><th>Worth to ' + T + '</th><th>Category</th><th>Chance of continuing</th></tr></thead><tbody>' +
+        g.offers.map(function (o) {
+          return '<tr><th scope="row">' + (o.binding ? 'Binding offer ' : 'Proposal ') + o.n + '</th><td>' + range(o.low, o.high) + '</td><td>' + pct(o.stockPct) + '</td><td>' + range(MA.effective(g, o.low, o.stockPct), MA.effective(g, o.high, o.stockPct)) + '</td><td>' + MA.CAT_LABEL[o.category] + '</td><td>' + (o.accepted ? 'Accepted' : pct(o.chance)) + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>' : '') +
+      derivation(A, T) +
+      '<div class="debrief-actions"><button class="primary" id="again" type="button">New game</button></div>';
+    $('again').addEventListener('click', start);
+  }
+
+  if (!fresh && saved && saved.version === 1 && saved.cfg && saved.cfg.phrases) { game = saved; render(); } else start();
+})();
+</script>
+</body>
+</html>
